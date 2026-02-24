@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Raccoons: Evergreen Forest Adventure</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a150a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Courier New', monospace;
+    }
+    #game {
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border: 4px solid #2A5020;
+      box-shadow: 0 0 32px rgba(40, 120, 40, 0.5);
+    }
+    #controls {
+      color: #70A850;
+      margin-top: 8px;
+      font-size: 13px;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="640" height="480"></canvas>
+  <div id="controls">WASD / Arrows: Move &nbsp;|&nbsp; SPACE / Z: Throw Acorn &nbsp;|&nbsp; Collect all acorns to win!</div>
+
+<script>
+// ============================================================
+//  THE RACCOONS: EVERGREEN FOREST ADVENTURE
+//  SNES Zelda (A Link to the Past) style top-down adventure
+// ============================================================
+
+const canvas = document.getElementById('game');
+const ctx    = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+// --- Constants ---
+const CW    = 640;
+const CH    = 480;
+const TS    = 32;       // Tile size in pixels
+const MX    = 30;       // Map width  (tiles)
+const MY    = 22;       // Map height (tiles)
+const HUD_H = 44;       // HUD bar height at bottom
+const VH    = CH - HUD_H; // Visible gameplay height
+
+// Tile types
+const T_GRASS  = 0;
+const T_TREE   = 1;
+const T_WATER  = 2;
+const T_DIRT   = 3;
+const T_FLOWER = 4;
+
+// Directions
+const DIR_DOWN  = 0;
+const DIR_UP    = 1;
+const DIR_LEFT  = 2;
+const DIR_RIGHT = 3;
+
+// ============================================================
+//  MAP  (30 x 22)
+//  0=grass  1=tree  2=water  3=dirt  4=flowers
+// ============================================================
+const MAP = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,4,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,1],
+  [1,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,4,0,0,1],
+  [1,0,1,1,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,4,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,1,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,1,0,0,0,0,0,1],
+  [1,0,4,0,1,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,1,0,0,4,0,0,1],
+  [1,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,3,3,3,3,3,3,3,3,3,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,4,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,0,4,0,1],
+  [1,0,0,0,0,0,0,0,0,0,3,3,3,3,3,3,3,3,3,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,1],
+  [1,0,4,0,1,0,1,0,0,0,0,0,4,0,0,0,0,4,0,0,0,1,0,1,0,0,4,0,0,1],
+  [1,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,0,4,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+
+// Acorn collectible positions [tileX, tileY]
+const ACORN_DEFS = [
+  [4,2],[8,2],[18,2],[25,2],
+  [2,5],[12,5],[20,5],[27,5],
+  [9,7],[14,7],[19,7],[26,7],
+  [5,10],[7,10],[21,10],[25,10],
+  [3,12],[11,12],[16,12],[27,12],
+  [7,15],[11,15],[20,15],[25,15],
+  [5,19],[11,19],[20,19],[26,19],
+];
+
+// Pig spawn positions [tileX, tileY]
+const PIG_DEFS = [
+  {tx:5,  ty:3},
+  {tx:24, ty:3},
+  {tx:5,  ty:18},
+  {tx:24, ty:18},
+  {tx:14, ty:5},
+  {tx:14, ty:17},
+];
+
+// ============================================================
+//  GAME STATE
+// ============================================================
+let state = 'title';
+let score = 0;
+let totalAcorns = 0;
+let collectedAcorns = 0;
+let frameCount = 0;
+
+// ============================================================
+//  CAMERA
+// ============================================================
+const cam = { x: 0, y: 0 };
+
+function updateCamera() {
+  cam.x = bert.x - CW / 2 + bert.w / 2;
+  cam.y = bert.y - VH  / 2 + bert.h / 2;
+  cam.x = Math.max(0, Math.min(cam.x, MX * TS - CW));
+  cam.y = Math.max(0, Math.min(cam.y, MY * TS - VH));
+}
+
+// ============================================================
+//  BERT RACCOON  (player)
+// ============================================================
+const bert = {
+  x: 14 * TS + 4,
+  y: 11 * TS,
+  w: 24,
+  h: 26,
+  speed: 2.5,
+  dir: DIR_DOWN,
+  moving: false,
+  frame: 0,
+  frameTimer: 0,
+  hp: 3,
+  maxHp: 3,
+  hitTimer: 0,
+};
+
+function updateBert() {
+  let dx = 0, dy = 0;
+  if (keys['ArrowLeft']  || keys['KeyA']) { dx = -1; bert.dir = DIR_LEFT;  }
+  if (keys['ArrowRight'] || keys['KeyD']) { dx =  1; bert.dir = DIR_RIGHT; }
+  if (keys['ArrowUp']    || keys['KeyW']) { dy = -1; bert.dir = DIR_UP;    }
+  if (keys['ArrowDown']  || keys['KeyS']) { dy =  1; bert.dir = DIR_DOWN;  }
+
+  if (dx !== 0 && dy !== 0) { dx *= 0.707; dy *= 0.707; }
+  bert.moving = (dx !== 0 || dy !== 0);
+
+  const nx = bert.x + dx * bert.speed;
+  const ny = bert.y + dy * bert.speed;
+  if (!mapCollide(nx, bert.y, bert.w, bert.h)) bert.x = nx;
+  if (!mapCollide(bert.x, ny, bert.w, bert.h)) bert.y = ny;
+
+  bert.x = Math.max(TS, Math.min(bert.x, (MX - 1) * TS - bert.w));
+  bert.y = Math.max(TS, Math.min(bert.y, (MY - 1) * TS - bert.h));
+
+  if (bert.moving) {
+    bert.frameTimer++;
+    if (bert.frameTimer >= 9) { bert.frame = (bert.frame + 1) % 4; bert.frameTimer = 0; }
+  } else {
+    bert.frame = 0;
+  }
+  if (bert.hitTimer > 0) bert.hitTimer--;
+}
+
+function bertHitbox() {
+  return { x: bert.x + 4, y: bert.y + 6, w: bert.w - 8, h: bert.h - 6 };
+}
+
+// ============================================================
+//  ACORNS
+// ============================================================
+let acorns = [];
+
+function initAcorns() {
+  acorns = [];
+  ACORN_DEFS.forEach(([tx, ty]) => {
+    const tile = MAP[ty]?.[tx];
+    if (tile === T_GRASS || tile === T_FLOWER || tile === T_DIRT) {
+      acorns.push({ x: tx * TS + 8, y: ty * TS + 8, w: 16, h: 16, active: true });
+    }
+  });
+  totalAcorns = acorns.length;
+  collectedAcorns = 0;
+}
+
+// ============================================================
+//  PIGS  (Cyril Sneer's henchmen)
+// ============================================================
+let pigs = [];
+
+function initPigs() {
+  pigs = PIG_DEFS.map(({ tx, ty }) => ({
+    x: tx * TS + 4,
+    y: ty * TS + 4,
+    w: 24,
+    h: 26,
+    hp: 2,
+    dir: DIR_DOWN,
+    frame: 0,
+    frameTimer: 0,
+    speed: 1.1,
+    state: 'patrol',
+    patrolDir: Math.floor(Math.random() * 4),
+    patrolTimer: 80 + Math.floor(Math.random() * 100),
+    hitTimer: 0,
+    active: true,
+  }));
+}
+
+function updatePigs() {
+  pigs.forEach(pig => {
+    if (!pig.active) return;
+    if (pig.hitTimer > 0) pig.hitTimer--;
+
+    const dx = bert.x - pig.x;
+    const dy = bert.y - pig.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    if (dist < 140)       pig.state = 'chase';
+    else if (dist > 210)  pig.state = 'patrol';
+
+    let mx = 0, my = 0;
+
+    if (pig.state === 'chase') {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        mx = Math.sign(dx); pig.dir = mx > 0 ? DIR_RIGHT : DIR_LEFT;
+      } else {
+        my = Math.sign(dy); pig.dir = my > 0 ? DIR_DOWN : DIR_UP;
+      }
+    } else {
+      pig.patrolTimer--;
+      if (pig.patrolTimer <= 0) {
+        pig.patrolDir  = Math.floor(Math.random() * 4);
+        pig.patrolTimer = 80 + Math.floor(Math.random() * 100);
+      }
+      switch (pig.patrolDir) {
+        case 0: my =  1; pig.dir = DIR_DOWN;  break;
+        case 1: my = -1; pig.dir = DIR_UP;    break;
+        case 2: mx = -1; pig.dir = DIR_LEFT;  break;
+        case 3: mx =  1; pig.dir = DIR_RIGHT; break;
+      }
+    }
+
+    const nx = pig.x + mx * pig.speed;
+    const ny = pig.y + my * pig.speed;
+    if (!mapCollide(nx, pig.y, pig.w, pig.h)) pig.x = nx;
+    else if (pig.state === 'patrol') pig.patrolTimer = 0;
+    if (!mapCollide(pig.x, ny, pig.w, pig.h)) pig.y = ny;
+    else if (pig.state === 'patrol') pig.patrolTimer = 0;
+
+    pig.x = Math.max(TS, Math.min(pig.x, (MX - 1) * TS - pig.w));
+    pig.y = Math.max(TS, Math.min(pig.y, (MY - 1) * TS - pig.h));
+
+    pig.frameTimer++;
+    if (pig.frameTimer >= 12) { pig.frame = (pig.frame + 1) % 4; pig.frameTimer = 0; }
+
+    // Pig hits Bert
+    if (bert.hitTimer === 0) {
+      const bh = bertHitbox();
+      if (rectsOverlap(bh, { x: pig.x + 4, y: pig.y + 6, w: pig.w - 8, h: pig.h - 8 })) {
+        bert.hp--;
+        bert.hitTimer = 120;
+        bert.x -= Math.sign(dx) * 28;
+        bert.y -= Math.sign(dy) * 28;
+        for (let i = 0; i < 10; i++) spawnParticle(bert.x + 12, bert.y + 13, '#FF6644');
+        if (bert.hp <= 0) state = 'gameover';
+      }
+    }
+  });
+}
+
+// ============================================================
+//  PROJECTILES  (thrown acorns)
+// ============================================================
+let projectiles = [];
+let throwCooldown = 0;
+
+function throwAcorn() {
+  if (throwCooldown > 0) return;
+  const speed = 5.5;
+  const dirVecs = [[0, speed], [0, -speed], [-speed, 0], [speed, 0]];
+  const [vx, vy] = dirVecs[bert.dir];
+  projectiles.push({
+    x: bert.x + bert.w / 2 - 6,
+    y: bert.y + bert.h / 2 - 6,
+    w: 12, h: 12,
+    vx, vy,
+    life: 55,
+  });
+  throwCooldown = 22;
+}
+
+function updateProjectiles() {
+  if (throwCooldown > 0) throwCooldown--;
+
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+    if (p.life <= 0 || mapCollide(p.x, p.y, p.w, p.h)) {
+      projectiles.splice(i, 1);
+      continue;
+    }
+    // Hit pig?
+    let hit = false;
+    pigs.forEach(pig => {
+      if (!pig.active || hit) return;
+      if (rectsOverlap({ x: p.x, y: p.y, w: p.w, h: p.h }, { x: pig.x + 4, y: pig.y + 6, w: pig.w - 8, h: pig.h - 8 })) {
+        pig.hp--;
+        pig.hitTimer = 28;
+        hit = true;
+        if (pig.hp <= 0) {
+          pig.active = false;
+          score += 100;
+          for (let j = 0; j < 10; j++) spawnParticle(pig.x + 12, pig.y + 13, '#FFD700');
+        } else {
+          for (let j = 0; j < 5; j++) spawnParticle(pig.x + 12, pig.y + 13, '#FF9944');
+        }
+      }
+    });
+    if (hit) { projectiles.splice(i, 1); }
+  }
+}
+
+// ============================================================
+//  PARTICLES
+// ============================================================
+let particles = [];
+
+function spawnParticle(x, y, color) {
+  particles.push({
+    x, y,
+    vx: (Math.random() - 0.5) * 5,
+    vy: (Math.random() - 0.5) * 5,
+    life: 28 + Math.random() * 20,
+    maxLife: 48,
+    color,
+    size: 3 + Math.random() * 3,
+  });
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vx *= 0.88; p.vy *= 0.88;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+// ============================================================
+//  COLLISION HELPERS
+// ============================================================
+function mapCollide(x, y, w, h) {
+  const corners = [[x+2, y+2],[x+w-2, y+2],[x+2, y+h-2],[x+w-2, y+h-2]];
+  return corners.some(([px, py]) => {
+    const tx = Math.floor(px / TS), ty = Math.floor(py / TS);
+    if (tx < 0 || tx >= MX || ty < 0 || ty >= MY) return true;
+    const tile = MAP[ty][tx];
+    return tile === T_TREE || tile === T_WATER;
+  });
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x &&
+         a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+// ============================================================
+//  INPUT
+// ============================================================
+const keys        = {};
+const justPressed = {};
+
+document.addEventListener('keydown', e => {
+  if (!keys[e.code]) justPressed[e.code] = true;
+  keys[e.code] = true;
+  // Prevent scroll on arrow/space
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+function popJust(code) {
+  const v = !!justPressed[code];
+  justPressed[code] = false;
+  return v;
+}
+
+// ============================================================
+//  TILE DRAWING  (SNES A Link to the Past palette)
+// ============================================================
+
+// Draw a filled rounded rectangle (helper)
+function fillRoundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawGrassTile(px, py, tx, ty) {
+  ctx.fillStyle = '#58A838';
+  ctx.fillRect(px, py, TS, TS);
+  // Deterministic texture marks (no random flicker)
+  const s = (tx * 7 + ty * 13) & 0xFF;
+  ctx.fillStyle = '#4A9030';
+  ctx.fillRect(px + (s % 22) + 3,  py + ((s * 3) % 22) + 3, 2, 4);
+  ctx.fillRect(px + ((s * 5) % 20) + 5, py + ((s * 2) % 20) + 5, 2, 3);
+  ctx.fillRect(px + ((s * 9) % 24) + 2, py + ((s * 7) % 24) + 2, 1, 3);
+}
+
+function drawFlowerTile(px, py, tx, ty) {
+  drawGrassTile(px, py, tx, ty);
+  const flDefs = [
+    [5, 7, '#E84030'], [17, 4, '#F8C030'], [22, 18, '#FF8080'],
+    [8, 22, '#F0E050'], [26, 10, '#FFFFFF'],
+  ];
+  const s = (tx * 11 + ty * 7) & 0xFF;
+  const numFlowers = 2 + (s % 3);
+  for (let i = 0; i < numFlowers; i++) {
+    const [bx, by, bc] = flDefs[(s + i * 3) % flDefs.length];
+    const fx = px + (bx + s % 6);
+    const fy = py + (by + (s * 3) % 6);
+    if (fx >= px + TS - 4 || fy >= py + TS - 4) continue;
+    ctx.fillStyle = bc;
+    ctx.fillRect(fx, fy, 4, 4);
+    ctx.fillStyle = '#F0E880';
+    ctx.fillRect(fx + 1, fy + 1, 2, 2);
+  }
+}
+
+function drawDirtTile(px, py) {
+  ctx.fillStyle = '#A07830';
+  ctx.fillRect(px, py, TS, TS);
+  ctx.fillStyle = '#907020';
+  ctx.fillRect(px + 1, py + 1, TS - 2, TS - 2);
+  ctx.fillStyle = '#886820';
+  ctx.fillRect(px + 6,  py + 10, 3, 2);
+  ctx.fillRect(px + 20, py + 20, 4, 2);
+  ctx.fillRect(px + 14, py + 5,  2, 3);
+  ctx.fillStyle = '#B89040';
+  ctx.fillRect(px + 8,  py + 21, 2, 2);
+  ctx.fillRect(px + 22, py + 8,  3, 2);
+}
+
+function drawWaterTile(px, py) {
+  const a = Math.floor(frameCount / 18) % 3;
+  ctx.fillStyle = '#1848C0';
+  ctx.fillRect(px, py, TS, TS);
+  ctx.fillStyle = '#2868E0';
+  for (let i = 0; i < 3; i++) {
+    const wx = ((i * 11 + a * 5) % TS);
+    ctx.fillRect(px + wx, py + 8,  9, 3);
+    ctx.fillRect(px + ((wx + 7) % TS), py + 20, 7, 3);
+  }
+  ctx.fillStyle = '#60A8F0';
+  ctx.fillRect(px + ((3 + a * 4) % 22), py + 14, 5, 2);
+  // Border shadow
+  ctx.fillStyle = 'rgba(0,0,40,0.25)';
+  ctx.fillRect(px, py, TS, 2);
+  ctx.fillRect(px, py, 2, TS);
+}
+
+function drawTreeTileBase(px, py) {
+  // Grass ground behind trunk
+  ctx.fillStyle = '#3A7020';
+  ctx.fillRect(px, py, TS, TS);
+  // Trunk
+  ctx.fillStyle = '#5A3010';
+  ctx.fillRect(px + 12, py + 18, 8, 14);
+  ctx.fillStyle = '#4A2808';
+  ctx.fillRect(px + 14, py + 20, 4, 12);
+}
+
+function drawTreeTileCanopy(px, py) {
+  // Ground shadow south of tree
+  ctx.fillStyle = 'rgba(0,20,0,0.35)';
+  ctx.fillRect(px + 3, py + 26, 26, 8);
+  // Outer dark canopy
+  ctx.fillStyle = '#285018';
+  ctx.beginPath();
+  ctx.arc(px + 16, py + 14, 14, 0, Math.PI * 2);
+  ctx.fill();
+  // Mid canopy
+  ctx.fillStyle = '#407028';
+  ctx.beginPath();
+  ctx.arc(px + 16, py + 13, 12, 0, Math.PI * 2);
+  ctx.fill();
+  // Light highlight (top-left)
+  ctx.fillStyle = '#60A038';
+  ctx.beginPath();
+  ctx.arc(px + 11, py + 8, 7, 0, Math.PI * 2);
+  ctx.fill();
+  // Brightest spot
+  ctx.fillStyle = '#80C848';
+  ctx.beginPath();
+  ctx.arc(px + 9, py + 6, 4, 0, Math.PI * 2);
+  ctx.fill();
+  // Dark center dot (depth)
+  ctx.fillStyle = '#1E4010';
+  ctx.beginPath();
+  ctx.arc(px + 18, py + 16, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ============================================================
+//  CHARACTER DRAWING
+// ============================================================
+
+// Shared leg animation offsets for 4-frame walk cycle
+const LEG_ANIM = [[0,8],[3,5],[8,0],[5,3]];
+
+function drawBert(wx, wy) {
+  const x = Math.round(wx - cam.x);
+  const y = Math.round(wy - cam.y);
+
+  // Flicker when invincible
+  if (bert.hitTimer > 0 && Math.floor(bert.hitTimer / 7) % 2 === 0) return;
+
+  // Ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(x + 12, y + 24, 10, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const f  = bert.frame;
+  const d  = bert.dir;
+  const la = LEG_ANIM[f];
+
+  // ---- FACING DOWN ----
+  if (d === DIR_DOWN) {
+    // Legs
+    ctx.fillStyle = '#5A7080';
+    ctx.fillRect(x + 5,  y + 17 + (la[0] > 4 ? 2 : 0), 7, 9);
+    ctx.fillRect(x + 13, y + 17 + (la[1] > 4 ? 2 : 0), 7, 9);
+    // Body / shirt
+    ctx.fillStyle = '#CC3333';
+    ctx.fillRect(x + 4, y + 9, 17, 11);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x + 4, y + 13, 17, 3);
+    ctx.fillStyle = '#7896B8';
+    ctx.beginPath();
+    ctx.ellipse(x + 12, y + 8, 9, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Head
+    ctx.fillStyle = '#8AAAB5';
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 8, 9, 0, Math.PI * 2);
+    ctx.fill();
+    // Raccoon eye mask
+    ctx.fillStyle = '#2A2A2A';
+    ctx.fillRect(x + 4,  y + 4, 7, 6);
+    ctx.fillRect(x + 14, y + 4, 7, 6);
+    // Eyes
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x + 5,  y + 5, 4, 4);
+    ctx.fillRect(x + 15, y + 5, 4, 4);
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(x + 6,  y + 6, 2, 2);
+    ctx.fillRect(x + 16, y + 6, 2, 2);
+    // Nose
+    ctx.fillStyle = '#5A3A3A';
+    ctx.fillRect(x + 11, y + 11, 3, 2);
+    // Ears
+    ctx.fillStyle = '#8AAAB5';
+    ctx.beginPath();
+    ctx.arc(x + 6,  y + 1, 5, 0, Math.PI * 2);
+    ctx.arc(x + 18, y + 1, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#C08080';
+    ctx.beginPath();
+    ctx.arc(x + 6,  y + 1, 2.5, 0, Math.PI * 2);
+    ctx.arc(x + 18, y + 1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+  // ---- FACING UP ----
+  } else if (d === DIR_UP) {
+    // Tail visible from behind
+    ctx.fillStyle = '#9BB0A8';
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 20, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#555555';
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 20, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#9BB0A8';
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 20, 2, 0, Math.PI * 2);
+    ctx.fill();
+    // Legs
+    ctx.fillStyle = '#5A7080';
+    ctx.fillRect(x + 5,  y + 18 + (la[0] > 4 ? 2 : 0), 7, 8);
+    ctx.fillRect(x + 13, y + 18 + (la[1] > 4 ? 2 : 0), 7, 8);
+    // Shirt (back)
+    ctx.fillStyle = '#CC3333';
+    ctx.fillRect(x + 4, y + 9, 17, 11);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x + 4, y + 13, 17, 3);
+    // Head (back)
+    ctx.fillStyle = '#8AAAB5';
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 7, 9, 0, Math.PI * 2);
+    ctx.fill();
+    // Ears
+    ctx.fillStyle = '#8AAAB5';
+    ctx.beginPath();
+    ctx.arc(x + 6,  y + 0, 5, 0, Math.PI * 2);
+    ctx.arc(x + 18, y + 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#C08080';
+    ctx.beginPath();
+    ctx.arc(x + 6,  y + 0, 2.5, 0, Math.PI * 2);
+    ctx.arc(x + 18, y + 0, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+  // ---- FACING LEFT ----
+  } else if (d === DIR_LEFT) {
+    // Tail (right side when facing left)
+    ctx.fillStyle = '#9BB0A8';
+    ctx.fillRect(x + 15, y + 11, 9, 6);
+    ctx.fillStyle = '#555';
+    ctx.fillRect(x + 17, y + 12, 5, 4);
+    ctx.fillStyle = '#9BB0A8';
+    ctx.fillRect(x + 19, y + 13, 2, 2);
+    // Legs
+    ctx.fillStyle = '#5A7080';
+    ctx.fillRect(x + 5, y + 17 + (la[f % 2 === 0 ? 0 : 1] > 4 ? 2 : 0), 8, 9);
+    // Body/shirt
+    ctx.fillStyle = '#CC3333';
+    ctx.fillRect(x + 4, y + 9, 16, 10);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x + 4, y + 13, 16, 3);
+    ctx.fillStyle = '#7896B8';
+    ctx.beginPath();
+    ctx.ellipse(x + 12, y + 8, 9, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Head (left profile)
+    ctx.fillStyle = '#8AAAB5';
+    ctx.beginPath();
+    ctx.arc(x + 9, y + 7, 9, 0, Math.PI * 2);
+    ctx.fill();
+    // Mask (left profile)
+    ctx.fillStyle = '#2A2A2A';
+    ctx.fillRect(x + 1, y + 4, 9, 6);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x + 2, y + 5, 5, 4);
+    ctx.fillStyle = '#111';
+    ctx.fillRect(x + 2, y + 6, 2, 2);
+    // Nose
+    ctx.fillStyle = '#5A3A3A';
+    ctx.fillRect(x + 0, y + 9, 2, 2);
+    // Ear
+    ctx.fillStyle = '#8AAAB5';
+    ctx.beginPath();
+    ctx.arc(x + 14, y + 1, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#C08080';
+    ctx.beginPath();
+    ctx.arc(x + 14, y + 1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+  // ---- FACING RIGHT ----
+  } else {
+    // Tail (left side when facing right)
+    ctx.fillStyle = '#9BB0A8';
+    ctx.fillRect(x, y + 11, 9, 6);
+    ctx.fillStyle = '#555';
+    ctx.fillRect(x + 2, y + 12, 5, 4);
+    ctx.fillStyle = '#9BB0A8';
+    ctx.fillRect(x + 3, y + 13, 2, 2);
+    // Legs
+    ctx.fillStyle = '#5A7080';
+    ctx.fillRect(x + 11, y + 17 + (la[f % 2 === 0 ? 0 : 1] > 4 ? 2 : 0), 8, 9);
+    // Body/shirt
+    ctx.fillStyle = '#CC3333';
+    ctx.fillRect(x + 5, y + 9, 16, 10);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x + 5, y + 13, 16, 3);
+    ctx.fillStyle = '#7896B8';
+    ctx.beginPath();
+    ctx.ellipse(x + 13, y + 8, 9, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Head (right profile)
+    ctx.fillStyle = '#8AAAB5';
+    ctx.beginPath();
+    ctx.arc(x + 15, y + 7, 9, 0, Math.PI * 2);
+    ctx.fill();
+    // Mask (right profile)
+    ctx.fillStyle = '#2A2A2A';
+    ctx.fillRect(x + 14, y + 4, 9, 6);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x + 17, y + 5, 5, 4);
+    ctx.fillStyle = '#111';
+    ctx.fillRect(x + 20, y + 6, 2, 2);
+    // Nose
+    ctx.fillStyle = '#5A3A3A';
+    ctx.fillRect(x + 22, y + 9, 2, 2);
+    // Ear
+    ctx.fillStyle = '#8AAAB5';
+    ctx.beginPath();
+    ctx.arc(x + 10, y + 1, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#C08080';
+    ctx.beginPath();
+    ctx.arc(x + 10, y + 1, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPig(pig) {
+  const x = Math.round(pig.x - cam.x);
+  const y = Math.round(pig.y - cam.y);
+  if (x < -50 || x > CW + 50 || y < -50 || y > VH + 50) return;
+  if (pig.hitTimer > 0 && Math.floor(pig.hitTimer / 4) % 2 === 0) return;
+
+  const d  = pig.dir;
+  const la = LEG_ANIM[pig.frame];
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(x + 12, y + 24, 10, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Overalls
+  ctx.fillStyle = '#3355AA';
+  ctx.fillRect(x + 5, y + 12, 15, 13);
+
+  // Body (round, pink-grey)
+  ctx.fillStyle = '#C8A0A0';
+  ctx.beginPath();
+  ctx.ellipse(x + 12, y + 14, 9, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Legs
+  ctx.fillStyle = '#B09090';
+  ctx.fillRect(x + 5,  y + 19 + (la[0] > 4 ? 2 : 0), 7, 8);
+  ctx.fillRect(x + 13, y + 19 + (la[1] > 4 ? 2 : 0), 7, 8);
+
+  // Hard hat
+  ctx.fillStyle = '#FFD700';
+  if (d === DIR_DOWN || d === DIR_UP) {
+    ctx.fillRect(x + 4, y + 0, 17, 6);
+    ctx.fillRect(x + 3, y + 4, 19, 4);
+  } else {
+    ctx.fillRect(x + (d === DIR_LEFT ? 2 : 6), y + 0, 14, 6);
+  }
+
+  // Head
+  ctx.fillStyle = '#D4B0B0';
+  if (d === DIR_DOWN) {
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 10, 8, 0, Math.PI * 2);
+    ctx.fill();
+    // Eyes
+    ctx.fillStyle = '#333';
+    ctx.fillRect(x + 7,  y + 8, 3, 3);
+    ctx.fillRect(x + 15, y + 8, 3, 3);
+    ctx.fillStyle = '#FFF';
+    ctx.fillRect(x + 7,  y + 8, 2, 2);
+    ctx.fillRect(x + 15, y + 8, 2, 2);
+    // Snout
+    ctx.fillStyle = '#C09090';
+    ctx.beginPath();
+    ctx.ellipse(x + 12, y + 14, 5, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#A07070';
+    ctx.fillRect(x + 9,  y + 14, 2, 2);
+    ctx.fillRect(x + 13, y + 14, 2, 2);
+  } else if (d === DIR_UP) {
+    ctx.beginPath();
+    ctx.arc(x + 12, y + 8, 8, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    const hx = d === DIR_LEFT ? x + 5 : x + 8;
+    ctx.beginPath();
+    ctx.arc(hx + 5, y + 9, 8, 0, Math.PI * 2);
+    ctx.fill();
+    // One eye
+    const ex = d === DIR_LEFT ? x + 4 : x + 14;
+    ctx.fillStyle = '#333';
+    ctx.fillRect(ex, y + 8, 3, 3);
+    ctx.fillStyle = '#FFF';
+    ctx.fillRect(ex, y + 8, 2, 2);
+    // Snout (side)
+    ctx.fillStyle = '#C09090';
+    const sx = d === DIR_LEFT ? x + 0 : x + 20;
+    ctx.beginPath();
+    ctx.ellipse(sx + 2, y + 13, 4, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawAcornPickup(ac) {
+  const x = Math.round(ac.x - cam.x);
+  const y = Math.round(ac.y - cam.y);
+  if (x < -30 || x > CW + 30 || y < -30 || y > VH + 30) return;
+
+  const bob = Math.round(Math.sin(frameCount * 0.07 + ac.x * 0.1) * 2);
+  // Cap
+  ctx.fillStyle = '#8B6914';
+  ctx.beginPath();
+  ctx.arc(x + 8, y + 4 + bob, 8, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(x, y + 4 + bob, 16, 4);
+  // Stem
+  ctx.fillStyle = '#5A4010';
+  ctx.fillRect(x + 7, y + bob, 2, 5);
+  // Body
+  ctx.fillStyle = '#C8901C';
+  ctx.beginPath();
+  ctx.arc(x + 8, y + 12 + bob, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#E0A030';
+  ctx.beginPath();
+  ctx.arc(x + 5, y + 9 + bob, 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawProjectile(p) {
+  const x = Math.round(p.x - cam.x);
+  const y = Math.round(p.y - cam.y);
+  const spin = (frameCount * 0.35) % (Math.PI * 2);
+  ctx.save();
+  ctx.translate(x + 6, y + 6);
+  ctx.rotate(spin);
+  ctx.fillStyle = '#C8901C';
+  ctx.fillRect(-5, -5, 10, 10);
+  ctx.fillStyle = '#E0A030';
+  ctx.fillRect(-3, -3, 5, 5);
+  ctx.fillStyle = '#8B6914';
+  ctx.fillRect(-5, -5, 5, 3);
+  ctx.restore();
+}
+
+// ============================================================
+//  HUD  (bottom bar — SNES Zelda style)
+// ============================================================
+function drawHUD() {
+  const hy = VH;
+  ctx.fillStyle = '#0A1A08';
+  ctx.fillRect(0, hy, CW, HUD_H);
+  ctx.strokeStyle = '#2A6018';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, hy);
+  ctx.lineTo(CW, hy);
+  ctx.stroke();
+
+  // Hearts
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '12px Courier New';
+  ctx.textAlign = 'left';
+  ctx.fillText('LIFE', 10, hy + 18);
+  for (let i = 0; i < bert.maxHp; i++) {
+    const hx = 46 + i * 22;
+    const hhp = hy + 10;
+    ctx.fillStyle = i < bert.hp ? '#E01818' : '#3A2020';
+    ctx.beginPath();
+    ctx.arc(hx + 5,  hhp + 5, 5, 0, Math.PI * 2);
+    ctx.arc(hx + 12, hhp + 5, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(hx, hhp + 7);
+    ctx.lineTo(hx + 8, hhp + 18);
+    ctx.lineTo(hx + 17, hhp + 7);
+    ctx.fill();
+  }
+
+  // Acorn counter
+  ctx.fillStyle = '#8B6914';
+  ctx.fillRect(148, hy + 10, 12, 12);
+  ctx.fillStyle = '#C8901C';
+  ctx.fillRect(148, hy + 10, 7, 7);
+  ctx.fillStyle = '#F0C030';
+  ctx.font = 'bold 15px Courier New';
+  ctx.fillText(`x${collectedAcorns}/${totalAcorns}`, 165, hy + 22);
+
+  // Score
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#FFD700';
+  ctx.font = 'bold 15px Courier New';
+  ctx.fillText(`SCORE ${score}`, CW - 10, hy + 22);
+
+  // Active pigs indicator
+  const ap = pigs.filter(p => p.active).length;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = ap > 0 ? '#FFA0A0' : '#A0FFA0';
+  ctx.font = '12px Courier New';
+  ctx.fillText(ap > 0 ? `PIGS: ${ap}` : 'PIGS: 0', CW / 2, hy + 22);
+
+  ctx.textAlign = 'left';
+}
+
+// ============================================================
+//  SCREENS
+// ============================================================
+function drawTitleScreen() {
+  // Forest background
+  ctx.fillStyle = '#306020';
+  ctx.fillRect(0, 0, CW, CH);
+  for (let i = 0; i < 7; i++) {
+    drawTreeTileBase(i * 96, 0);
+    drawTreeTileBase(i * 96, CH - TS);
+    drawTreeTileBase(i * 96, 60);
+    drawTreeTileBase(i * 96, CH - TS - 60);
+  }
+  for (let i = 0; i < 7; i++) {
+    drawTreeTileCanopy(i * 96, 0);
+    drawTreeTileCanopy(i * 96, CH - TS);
+    drawTreeTileCanopy(i * 96, 60);
+    drawTreeTileCanopy(i * 96, CH - TS - 60);
+  }
+
+  // Panel
+  ctx.fillStyle = 'rgba(5, 15, 5, 0.9)';
+  fillRoundRect(CW/2 - 270, 90, 540, 300, 16);
+  ctx.strokeStyle = '#4A8030';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(CW/2 - 268, 92, 536, 296);
+
+  // Title
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFD700';
+  ctx.font = 'bold 44px "Courier New"';
+  ctx.shadowColor = '#FF8000';
+  ctx.shadowBlur = 18;
+  ctx.fillText('THE RACCOONS', CW/2, 155);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#90D060';
+  ctx.font = 'bold 20px "Courier New"';
+  ctx.fillText('EVERGREEN FOREST ADVENTURE', CW/2, 188);
+
+  ctx.fillStyle = '#B8E898';
+  ctx.font = '14px "Courier New"';
+  ctx.fillText('A SNES Zelda-style top-down adventure', CW/2, 215);
+
+  ctx.fillStyle = '#F0D080';
+  ctx.font = '13px "Courier New"';
+  ctx.fillText('Move: Arrow Keys / WASD', CW/2, 248);
+  ctx.fillText('Throw Acorn: SPACE or Z', CW/2, 267);
+  ctx.fillText('Collect ALL acorns to save the Evergreen Forest!', CW/2, 286);
+  ctx.fillText('Defeat Cyril\'s Pigs for bonus points!', CW/2, 305);
+
+  if (Math.floor(frameCount / 32) % 2 === 0) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 19px "Courier New"';
+    ctx.fillText('PRESS SPACE TO START', CW/2, 358);
+  }
+  ctx.textAlign = 'left';
+}
+
+function drawGameOverScreen() {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+  ctx.fillRect(0, 0, CW, CH);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FF3333';
+  ctx.font = 'bold 52px "Courier New"';
+  ctx.shadowColor = '#FF0000';
+  ctx.shadowBlur = 22;
+  ctx.fillText('GAME OVER', CW/2, 185);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#FF8844';
+  ctx.font = '20px "Courier New"';
+  ctx.fillText("Cyril Sneer wins... this time!", CW/2, 228);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 20px "Courier New"';
+  ctx.fillText(`Score: ${score}`, CW/2, 268);
+  if (Math.floor(frameCount / 32) % 2 === 0) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 17px "Courier New"';
+    ctx.fillText('PRESS SPACE TO TRY AGAIN', CW/2, 325);
+  }
+  ctx.textAlign = 'left';
+}
+
+function drawVictoryScreen() {
+  ctx.fillStyle = 'rgba(0, 25, 0, 0.80)';
+  ctx.fillRect(0, 0, CW, CH);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFD700';
+  ctx.font = 'bold 48px "Courier New"';
+  ctx.shadowColor = '#FFDD00';
+  ctx.shadowBlur = 22;
+  ctx.fillText('YOU WIN!', CW/2, 175);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#90FF90';
+  ctx.font = '20px "Courier New"';
+  ctx.fillText('The Evergreen Forest is saved!', CW/2, 218);
+  ctx.fillText("Cyril Sneer's plans are foiled!", CW/2, 246);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 20px "Courier New"';
+  ctx.fillText(`Final Score: ${score}`, CW/2, 285);
+  if (Math.floor(frameCount / 32) % 2 === 0) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 17px "Courier New"';
+    ctx.fillText('PRESS SPACE TO PLAY AGAIN', CW/2, 348);
+  }
+  ctx.textAlign = 'left';
+}
+
+// ============================================================
+//  WORLD RENDERING
+// ============================================================
+function renderWorld() {
+  // Tile range to draw
+  const tox = Math.max(0, Math.floor(cam.x / TS));
+  const toy = Math.max(0, Math.floor(cam.y / TS));
+  const tex = Math.min(MX - 1, Math.ceil((cam.x + CW) / TS));
+  const tey = Math.min(MY - 1, Math.ceil((cam.y + VH) / TS));
+
+  // Pass 1: ground tiles (and tree ground)
+  for (let ty = toy; ty <= tey; ty++) {
+    for (let tx = tox; tx <= tex; tx++) {
+      const tile = MAP[ty][tx];
+      const px = tx * TS - cam.x;
+      const py = ty * TS - cam.y;
+      switch (tile) {
+        case T_GRASS:  drawGrassTile(px, py, tx, ty);  break;
+        case T_FLOWER: drawFlowerTile(px, py, tx, ty); break;
+        case T_DIRT:   drawDirtTile(px, py);            break;
+        case T_WATER:  drawWaterTile(px, py);           break;
+        case T_TREE:
+          drawGrassTile(px, py, tx, ty);
+          drawTreeTileBase(px, py);
+          break;
+      }
+    }
+  }
+
+  // Pass 2: acorn pickups, projectiles (below entities)
+  acorns.forEach(ac => { if (ac.active) drawAcornPickup(ac); });
+  projectiles.forEach(p => drawProjectile(p));
+
+  // Pass 3: particles
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    const px = p.x - cam.x;
+    const py = p.y - cam.y;
+    ctx.fillRect(px - p.size / 2, py - p.size / 2, p.size, p.size);
+  });
+  ctx.globalAlpha = 1;
+
+  // Pass 4: entities sorted by Y (depth sort)
+  const entities = [];
+  pigs.forEach(pig => { if (pig.active) entities.push({ y: pig.y, draw: () => drawPig(pig) }); });
+  entities.push({ y: bert.y, draw: () => drawBert(bert.x, bert.y) });
+  entities.sort((a, b) => a.y - b.y);
+  entities.forEach(e => e.draw());
+
+  // Pass 5: tree canopies (always on top — entities walk behind trees)
+  for (let ty = toy; ty <= tey; ty++) {
+    for (let tx = tox; tx <= tex; tx++) {
+      if (MAP[ty][tx] === T_TREE) {
+        const px = tx * TS - cam.x;
+        const py = ty * TS - cam.y;
+        drawTreeTileCanopy(px, py);
+      }
+    }
+  }
+}
+
+// ============================================================
+//  GAME INIT
+// ============================================================
+function startGame() {
+  state = 'playing';
+  score = 0;
+  frameCount = 0;
+
+  bert.x = 14 * TS + 4;
+  bert.y = 11 * TS;
+  bert.hp = bert.maxHp;
+  bert.hitTimer = 0;
+  bert.dir = DIR_DOWN;
+  bert.moving = false;
+  bert.frame = 0;
+  bert.frameTimer = 0;
+
+  projectiles.length = 0;
+  particles.length = 0;
+
+  initAcorns();
+  initPigs();
+  updateCamera();
+}
+
+// ============================================================
+//  MAIN UPDATE
+// ============================================================
+function update() {
+  frameCount++;
+
+  if (state === 'title') {
+    if (popJust('Space') || popJust('KeyZ')) startGame();
+    return;
+  }
+  if (state === 'gameover' || state === 'victory') {
+    if (popJust('Space') || popJust('KeyZ')) startGame();
+    return;
+  }
+
+  // Play
+  if (popJust('Space') || popJust('KeyZ')) throwAcorn();
+
+  updateBert();
+  updateCamera();
+  updatePigs();
+  updateProjectiles();
+  updateParticles();
+
+  // Collect acorns
+  const bh = bertHitbox();
+  acorns.forEach(ac => {
+    if (!ac.active) return;
+    if (rectsOverlap(bh, { x: ac.x, y: ac.y, w: ac.w, h: ac.h })) {
+      ac.active = false;
+      collectedAcorns++;
+      score += 10;
+      for (let i = 0; i < 10; i++) spawnParticle(ac.x + 8, ac.y + 8, '#FFD700');
+      if (collectedAcorns >= totalAcorns) {
+        score += pigs.filter(p => !p.active).length * 50;
+        state = 'victory';
+      }
+    }
+  });
+}
+
+// ============================================================
+//  MAIN RENDER
+// ============================================================
+function render() {
+  ctx.clearRect(0, 0, CW, CH);
+
+  if (state === 'title') {
+    drawTitleScreen();
+    return;
+  }
+
+  // Clip gameplay to area above HUD
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, CW, VH);
+  ctx.clip();
+
+  renderWorld();
+
+  ctx.restore();
+
+  drawHUD();
+
+  if (state === 'gameover') drawGameOverScreen();
+  if (state === 'victory')  drawVictoryScreen();
+}
+
+// ============================================================
+//  GAME LOOP
+// ============================================================
+function loop() {
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
